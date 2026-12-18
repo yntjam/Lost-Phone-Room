@@ -124,11 +124,8 @@
                         👻
                     </div>
                     <div>
-                        <div class="flex items-center gap-1">
-                            <h2 class="font-title font-bold text-xs sm:text-sm text-white">ห้อง ม.5/4</h2>
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                        </div>
-                        <div class="text-[10px] text-zinc-400">ออนไลน์ 4 คน</div>
+                        <div class="text-xs font-bold text-white leading-tight">ห้อง ม.5/4 (ตึกเก่า)</div>
+                        <div class="text-[10px] text-emerald-400">● ออนไลน์อยู่ 4 คน</div>
                     </div>
                 </div>
 
@@ -145,6 +142,9 @@
                     <button onclick="openAppModal('notes')" class="px-2 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/60 text-[11px] font-bold text-purple-300 flex items-center gap-1 relative">
                         <span>📝</span> โน้ต
                         <span id="badge-notes" class="hidden w-2 h-2 rounded-full bg-rose-500 absolute -top-0.5 -right-0.5"></span>
+                    </button>
+                    <button onclick="openSettingsModal()" class="p-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700" title="ตั้งค่า API URL & Token">
+                        <span>⚙️</span>
                     </button>
                     <button onclick="toggleAudio()" class="p-1.5 rounded-xl bg-zinc-800 text-zinc-300 text-xs border border-zinc-700">
                         <span id="sound-btn-icon">🔊</span>
@@ -275,6 +275,44 @@
             <button onclick="restartGame()" class="w-full py-3.5 px-6 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-title font-bold text-sm shadow-lg transition">
                 🔄 เล่นใหม่อีกครั้ง (ท้าทายฉากจบที่แท้จริง)
             </button>
+        </div>
+
+        <!-- ==================== 6. หน้าต่างตั้งค่า API URL & TOKEN ==================== -->
+        <div id="modal-settings" class="hidden absolute inset-0 z-40 bg-zinc-950/95 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="w-full max-w-sm bg-zinc-900 border border-zinc-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                    <div>
+                        <h3 class="font-title font-bold text-sm text-white">⚙️ ตั้งค่าการเชื่อมต่อ API</h3>
+                        <p class="text-[11px] text-zinc-400">กรอก URL และ Token สำหรับส่งข้อมูลเกม</p>
+                    </div>
+                    <button onclick="closeSettingsModal()" class="text-zinc-400 hover:text-white text-sm px-2 py-1">✕</button>
+                </div>
+
+                <div class="space-y-3 text-left">
+                    <div>
+                        <label for="cfg-api-url" class="block text-xs font-bold text-zinc-300 mb-1">API / Webhook URL</label>
+                        <input id="cfg-api-url" type="url" placeholder="https://example.com/api/webhook"
+                            class="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono-code">
+                    </div>
+
+                    <div>
+                        <label for="cfg-api-token" class="block text-xs font-bold text-zinc-300 mb-1">Bearer Token / API Key</label>
+                        <input id="cfg-api-token" type="password" placeholder="ใส่ Token ของคุณที่นี่..."
+                            class="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono-code">
+                    </div>
+
+                    <div id="cfg-status-msg" class="hidden text-[11px] px-3 py-2 rounded-xl border"></div>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button onclick="testApiConnection()" class="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-title font-bold text-xs border border-zinc-700 transition">
+                        ทดสอบส่งข้อมูล
+                    </button>
+                    <button onclick="saveApiSettings()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-title font-bold text-xs shadow-md transition">
+                        บันทึกการตั้งค่า
+                    </button>
+                </div>
+            </div>
         </div>
 
     </div>
@@ -664,121 +702,129 @@
         let currentNodeKey = 'start';
         let unlockedEndings = JSON.parse(localStorage.getItem('lost_phone_endings_v1') || '[]');
 
-        function updateEndingCounter() {
-            const el = document.getElementById('lock-endings-count');
-            if (el) el.textContent = `${unlockedEndings.length} / 3 แบบ`;
-        }
-        updateEndingCounter();
+        // ==================== การตั้งค่า API URL & TOKEN ====================
+        const API_CFG_KEY = 'lost_phone_api_config_v1';
+        let apiConfig = JSON.parse(localStorage.getItem(API_CFG_KEY) || '{"url":"","token":""}');
 
-        function unlockPhone() {
+        function openSettingsModal() {
             playChatSfx('msg');
-            document.getElementById('screen-lock').classList.add('hidden');
-            document.getElementById('screen-chat').classList.remove('hidden');
-            suspicion = 15;
-            battery = 28;
-            unlockedPhotos = [EVIDENCE_PHOTOS[0], EVIDENCE_PHOTOS[1]];
-            updateStatusUI();
-            document.getElementById('chat-feed').innerHTML = '';
-            loadStoryNode('start');
+            document.getElementById('cfg-api-url').value = apiConfig.url || '';
+            document.getElementById('cfg-api-token').value = apiConfig.token || '';
+            const statusEl = document.getElementById('cfg-status-msg');
+            statusEl.classList.add('hidden');
+            document.getElementById('modal-settings').classList.remove('hidden');
         }
 
-        function updateStatusUI() {
-            suspicion = Math.max(0, Math.min(100, suspicion));
-            battery = Math.max(0, Math.min(100, battery));
-
-            document.getElementById('suspicion-bar').style.width = `${suspicion}%`;
-            document.getElementById('suspicion-text').textContent = `${suspicion}%`;
-            document.getElementById('phone-batt').textContent = `${battery}% 🪫`;
-            document.getElementById('batt-sub-text').textContent = `${battery}%`;
-            document.getElementById('photo-count-badge').textContent = unlockedPhotos.length;
-
-            const device = document.getElementById('phone-device');
-            if (suspicion >= 70 || battery <= 5) device.classList.add('vibrate-phone');
-            else device.classList.remove('vibrate-phone');
+        function closeSettingsModal() {
+            document.getElementById('modal-settings').classList.add('hidden');
         }
 
-        function triggerGlitch() {
-            playChatSfx('ghost');
-            const device = document.getElementById('phone-device');
-            device.classList.add('glitch-active');
-            setTimeout(() => device.classList.remove('glitch-active'), 400);
+        function showCfgStatus(text, isSuccess) {
+            const statusEl = document.getElementById('cfg-status-msg');
+            statusEl.textContent = text;
+            statusEl.className = isSuccess
+                ? 'text-[11px] px-3 py-2 rounded-xl border bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                : 'text-[11px] px-3 py-2 rounded-xl border bg-rose-950/60 border-rose-700 text-rose-300';
+            statusEl.classList.remove('hidden');
         }
 
-        // โหลดฉากบทสนทนา
-        async function loadStoryNode(nodeKey) {
-            if (nodeKey.startsWith('end_')) {
-                showEnding(nodeKey);
+        function saveApiSettings() {
+            const url = document.getElementById('cfg-api-url').value.trim();
+            const token = document.getElementById('cfg-api-token').value.trim();
+            apiConfig = { url, token };
+            localStorage.setItem(API_CFG_KEY, JSON.stringify(apiConfig));
+            showCfgStatus('✅ บันทึก URL และ Token เรียบร้อยแล้ว', true);
+            playChatSfx('msg');
+        }
+
+        async function sendGameEventToApi(eventName, payload = {}) {
+            if (!apiConfig.url) return;
+            try {
+                let targetUrl = apiConfig.url.trim();
+                const headers = { 'Content-Type': 'application/json' };
+                if (apiConfig.token) {
+                    headers['Authorization'] = `Bearer ${apiConfig.token}`;
+                }
+
+                // ตรวจสอบว่าเป็น URL ของฐานข้อมูล Turso หรือไม่ (libsql:// หรือ turso.io)
+                if (targetUrl.startsWith('libsql://') || targetUrl.includes('turso.io')) {
+                    const httpBase = targetUrl.replace(/^libsql:\/\//, 'https://').replace(/\/+$/, '');
+                    targetUrl = `${httpBase}/v2/pipeline`;
+
+                    const response = await fetch(targetUrl, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            requests: [
+                                {
+                                    type: 'execute',
+                                    stmt: {
+                                        sql: `CREATE TABLE IF NOT EXISTS game_logs (
+                                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                            event_name TEXT,
+                                            node_key TEXT,
+                                            suspicion INTEGER,
+                                            battery INTEGER,
+                                            payload TEXT,
+                                            created_at TEXT
+                                        )`
+                                    }
+                                },
+                                {
+                                    type: 'execute',
+                                    stmt: {
+                                        sql: `INSERT INTO game_logs (event_name, node_key, suspicion, battery, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+                                        args: [
+                                            { type: 'text', value: String(eventName) },
+                                            { type: 'text', value: String(currentNodeKey || '') },
+                                            { type: 'integer', value: String(suspicion) },
+                                            { type: 'integer', value: String(battery) },
+                                            { type: 'text', value: JSON.stringify(payload) },
+                                            { type: 'text', value: new Date().toISOString() }
+                                        ]
+                                    }
+                                },
+                                { type: 'close' }
+                            ]
+                        })
+                    });
+                    return { ok: response.ok, status: response.status };
+                }
+
+                // กรณีเป็น Webhook / REST API ทั่วไป
+                const response = await fetch(targetUrl, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        event: eventName,
+                        timestamp: new Date().toISOString(),
+                        state: {
+                            node: currentNodeKey,
+                            suspicion,
+                            battery,
+                            ...payload
+                        }
+                    })
+                });
+                return { ok: response.ok, status: response.status };
+            } catch (err) {
+                return { ok: false, error: err.message };
+            }
+        }
+
+        async function testApiConnection() {
+            saveApiSettings();
+            if (!apiConfig.url) {
+                showCfgStatus('⚠️ กรุณากรอก URL ก่อนทดสอบส่งข้อมูล', false);
                 return;
             }
-
-            currentNodeKey = nodeKey;
-            const node = STORY_NODES[nodeKey];
-            document.getElementById('step-counter').textContent = node.step;
-            if (node.time) document.getElementById('phone-clock').textContent = node.time;
-
-            // ซ่อนทั้ง 2 แผงควบคุมระหว่างรอข้อความ
-            document.getElementById('reply-options').innerHTML = `<div class="text-center text-xs text-zinc-500 py-3">กำลังรับข้อมูล...</div>`;
-            document.getElementById('reply-options').classList.remove('hidden');
-            document.getElementById('puzzle-input-box').classList.add('hidden');
-
-            // ปลดล็อกหลักฐานใหม่ในคลังภาพ
-            if (typeof node.unlockPhoto === 'number') {
-                for (let i = 0; i <= node.unlockPhoto; i++) {
-                    if (EVIDENCE_PHOTOS[i] && !unlockedPhotos.includes(EVIDENCE_PHOTOS[i])) {
-                        unlockedPhotos.push(EVIDENCE_PHOTOS[i]);
-                    }
-                }
-                document.getElementById('badge-gallery').classList.remove('hidden');
-                updateStatusUI();
-            }
-
-            if (nodeKey === 'ch12_double_twist') {
-                document.getElementById('badge-notes').classList.remove('hidden');
-            }
-
-            if (node.glitch) triggerGlitch();
-
-            if (node.triggerCall) {
-                await delay(500);
-                triggerIncomingCall(node.callerName, node.callText);
-            }
-
-            isTyping = true;
-            for (const msg of node.messages) {
-                if (msg.sender === 'npc') {
-                    document.getElementById('typing-name').textContent = msg.name;
-                    document.getElementById('typing-indicator').classList.remove('hidden');
-                    await delay(750);
-                    document.getElementById('typing-indicator').classList.add('hidden');
-                } else {
-                    await delay(400);
-                }
-
-                appendMessage(msg);
-                playChatSfx(msg.sender === 'system' ? 'ghost' : 'msg');
-            }
-            isTyping = false;
-
-            // แสดงแผงตอบโต้: แบบปุ่มช้อยส์ หรือ แบบพิมพ์รหัสผ่านเอง
-            if (node.puzzle) {
-                document.getElementById('action-prompt-label').textContent = '🔐 ด่านถอดรหัส (ต้องเปิดดูคลังภาพ):';
-                document.getElementById('reply-options').classList.add('hidden');
-                document.getElementById('puzzle-input-box').classList.remove('hidden');
-                document.getElementById('puzzle-hint-text').textContent = node.puzzle.hint;
-                const inputEl = document.getElementById('puzzle-answer-field');
-                inputEl.value = '';
-                inputEl.focus();
+            showCfgStatus('⏳ กำลังทดสอบเชื่อมต่อ...', true);
+            const res = await sendGameEventToApi('test_connection', { message: 'ทดสอบการเชื่อมต่อจากเกมแชทมรณะ' });
+            if (res && res.ok) {
+                showCfgStatus(`✅ เชื่อมต่อสำเร็จ (HTTP ${res.status})`, true);
             } else {
-                document.getElementById('action-prompt-label').textContent = 'เลือกการกระทำของคุณ:';
-                const choicesBox = document.getElementById('reply-options');
-                choicesBox.innerHTML = '';
-                node.choices.forEach(choice => {
-                    const btn = document.createElement('button');
-                    btn.className = "w-full text-left p-3 rounded-2xl bg-zinc-800 hover:bg-rose-950/70 border border-zinc-700 hover:border-rose-500 text-xs sm:text-sm text-zinc-100 font-medium transition active:scale-98";
-                    btn.textContent = `➤ ${choice.text}`;
-                    btn.onclick = () => selectChoice(choice);
-                    choicesBox.appendChild(btn);
-                });
+                const detail = res?.status ? `HTTP ${res.status}` : (res?.error || 'ตรวจสอบ CORS หรือ URL');
+                showCfgStatus(`❌ ส่งข้อมูลไม่สำเร็จ (${detail})`, false);
             }
         }
 
@@ -793,19 +839,135 @@
                 div.className += ' flex justify-end';
                 div.innerHTML = `<div class="bg-rose-600 text-white text-xs sm:text-sm px-3.5 py-2.5 rounded-2xl rounded-tr-xs max-w-[82%] shadow-md">${msg.text}</div>`;
             } else {
-                const isGhost = msg.name === 'พลอยใส';
-                const nameColor = isGhost ? 'text-rose-400' : (msg.name.includes('มินตรา') ? 'text-amber-400' : 'text-sky-400');
-                div.className += ' flex flex-col items-start';
+                div.className += ' flex items-start gap-2';
+                const avatar = msg.name && msg.name.includes('พลอยใส') ? '👻' : (msg.name && msg.name.includes('นัท') ? '🧑' : (msg.name && msg.name.includes('มินตรา') ? '👩' : '👨'));
                 div.innerHTML = `
-                    <span class="text-[10px] font-bold ${nameColor} ml-1 mb-0.5">${msg.name}</span>
-                    <div class="bg-zinc-900 border ${isGhost ? 'border-rose-900/70' : 'border-zinc-800'} text-zinc-200 text-xs sm:text-sm px-3.5 py-2.5 rounded-2xl rounded-tl-xs max-w-[85%] shadow-sm">
-                        ${msg.text}
+                    <div class="w-7 h-7 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs shrink-0 mt-1">${avatar}</div>
+                    <div class="max-w-[82%]">
+                        <div class="text-[10px] text-zinc-400 font-semibold mb-0.5 ml-1">${msg.name || 'ไม่ทราบชื่อ'}</div>
+                        <div class="bg-zinc-900 border border-zinc-800 text-zinc-100 text-xs sm:text-sm px-3.5 py-2.5 rounded-2xl rounded-tl-xs shadow-sm">${msg.text}</div>
                     </div>
                 `;
             }
 
             feed.appendChild(div);
             feed.scrollTop = feed.scrollHeight;
+        }
+
+        function updateStatusUI() {
+            suspicion = Math.max(0, Math.min(100, suspicion));
+            battery = Math.max(0, Math.min(100, battery));
+
+            const bar = document.getElementById('suspicion-bar');
+            const text = document.getElementById('suspicion-text');
+            if (bar) bar.style.width = `${suspicion}%`;
+            if (text) text.textContent = `${suspicion}%`;
+
+            const battTop = document.getElementById('phone-batt');
+            const battSub = document.getElementById('batt-sub-text');
+            if (battTop) battTop.textContent = `${battery}% 🔋`;
+            if (battSub) battSub.textContent = `${battery}%`;
+
+            const photoBadge = document.getElementById('photo-count-badge');
+            if (photoBadge) photoBadge.textContent = unlockedPhotos.length;
+        }
+
+        function updateEndingCounter() {
+            const el = document.getElementById('lock-endings-count');
+            if (el) el.textContent = `${unlockedEndings.length} / 4 แบบ`;
+        }
+
+        function triggerGlitch() {
+            playChatSfx('ghost');
+            const phone = document.getElementById('phone-device');
+            if (!phone) return;
+            phone.classList.remove('glitch-active');
+            void phone.offsetWidth;
+            phone.classList.add('glitch-active');
+            setTimeout(() => phone.classList.remove('glitch-active'), 400);
+        }
+
+        async function loadStoryNode(nodeKey) {
+            if (nodeKey && nodeKey.startsWith('end_')) {
+                showEnding(nodeKey);
+                return;
+            }
+            const node = STORY_NODES[nodeKey];
+            if (!node) return;
+
+            currentNodeKey = nodeKey;
+            isTyping = true;
+
+            const clockEl = document.getElementById('phone-clock');
+            const stepEl = document.getElementById('step-counter');
+            if (clockEl && node.time) clockEl.textContent = node.time;
+            if (stepEl && node.step) stepEl.textContent = node.step;
+
+            if (node.glitch) triggerGlitch();
+            if (typeof node.unlockPhoto === 'number' && EVIDENCE_PHOTOS[node.unlockPhoto]) {
+                const targetPhoto = EVIDENCE_PHOTOS[node.unlockPhoto];
+                if (!unlockedPhotos.some(p => p.id === targetPhoto.id)) {
+                    unlockedPhotos.push(targetPhoto);
+                    document.getElementById('badge-gallery')?.classList.remove('hidden');
+                    updateStatusUI();
+                }
+            }
+
+            const optionsBox = document.getElementById('reply-options');
+            const puzzleBox = document.getElementById('puzzle-input-box');
+            optionsBox.innerHTML = '';
+            puzzleBox.classList.add('hidden');
+
+            const typingEl = document.getElementById('typing-indicator');
+            const typingNameEl = document.getElementById('typing-name');
+
+            for (const msg of (node.messages || [])) {
+                if (msg.sender === 'npc') {
+                    typingNameEl.textContent = msg.name || 'พลอยใส';
+                    typingEl.classList.remove('hidden');
+                    await delay(550);
+                    typingEl.classList.add('hidden');
+                    playChatSfx('msg');
+                } else {
+                    await delay(300);
+                }
+                appendMessage(msg);
+            }
+
+            isTyping = false;
+            sendGameEventToApi('node_enter', { node: nodeKey, step: node.step });
+
+            if (node.triggerCall) {
+                triggerIncomingCall(node.callerName, node.callText);
+            }
+
+            if (node.puzzle) {
+                document.getElementById('action-prompt-label').textContent = 'ถอดรหัส / ตอบคำถามเพื่อไปต่อ:';
+                document.getElementById('puzzle-hint-text').textContent = node.puzzle.hint;
+                puzzleBox.classList.remove('hidden');
+            } else if (node.choices) {
+                document.getElementById('action-prompt-label').textContent = 'เลือกการกระทำของคุณ:';
+                node.choices.forEach(choice => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-full text-left p-3 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-xs sm:text-sm text-zinc-100 transition active:scale-[0.99]';
+                    btn.textContent = choice.text;
+                    btn.onclick = () => selectChoice(choice);
+                    optionsBox.appendChild(btn);
+                });
+            }
+        }
+
+        function unlockPhone() {
+            playChatSfx('msg');
+            document.getElementById('screen-lock').classList.add('hidden');
+            document.getElementById('screen-chat').classList.remove('hidden');
+            suspicion = 15;
+            battery = 28;
+            unlockedPhotos = [EVIDENCE_PHOTOS[0], EVIDENCE_PHOTOS[1]];
+            updateStatusUI();
+            document.getElementById('chat-feed').innerHTML = '';
+            sendGameEventToApi('game_start');
+            loadStoryNode('start');
         }
 
         function selectChoice(choice) {
@@ -996,7 +1158,7 @@
             document.getElementById('phone-device').classList.remove('vibrate-phone');
             document.getElementById('screen-chat').classList.add('hidden');
             document.getElementById('screen-end').classList.remove('hidden');
-
+            sendGameEventToApi('game_end', { ending: endKey });
             if (!unlockedEndings.includes(endKey)) {
                 unlockedEndings.push(endKey);
                 localStorage.setItem('lost_phone_endings_v1', JSON.stringify(unlockedEndings));
